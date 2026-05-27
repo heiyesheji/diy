@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>库存查询</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; background: #f5f5f5; color: #333; font-size: 14px; }
+  
+  /* ===== 顶部导航 ===== */
+  .nav-bar { display: flex; align-items: center; justify-content: space-between; height: 44px; padding: 0 16px; background: #fff; }
+  .nav-bar .back { font-size: 20px; }
+  .nav-bar .title { font-size: 17px; font-weight: 600; }
+  .nav-bar .actions { font-size: 18px; color: #666; }
+  
+  /* ===== 门店选择 ===== */
+  .store-bar { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; background: #fff; }
+  .store { display: flex; align-items: center; font-size: 15px; font-weight: 500; }
+  .store::before { content: "📍"; margin-right: 4px; color: #ff8800; }
+  .store .arrow { margin-left: 4px; font-size: 10px; color: #999; }
+  .real-time { color: #999; font-size: 13px; }
+  
+  /* ===== Tab 切换 ===== */
+  .tabs { display: flex; align-items: center; padding: 0 16px 12px; background: #fff; }
+  .tab { padding: 6px 16px; border-radius: 16px; font-size: 14px; color: #666; margin-right: 8px; background: #f5f5f5; }
+  .tab.active { background: #fff3e6; color: #ff8800; font-weight: 500; }
+  .help { margin-left: auto; color: #999; font-size: 13px; }
+  
+  /* ===== 日期切换条 ===== */
+  .date-bar { display: flex; align-items: center; justify-content: center; padding: 12px 16px; background: #fff; border-top: 1px solid #f5f5f5; }
+  .date-bar .arrow-btn { padding: 0 16px; color: #999; font-size: 14px; }
+  .date-bar .date-range { font-size: 14px; color: #333; }
+  
+  /* ===== 卡片数据 ===== */
+  .total-card { display: flex; padding: 16px; background: #fff; margin-top: 8px; }
+  .total-card .col { flex: 1; }
+  .total-card .col + .col { border-left: 1px solid #f0f0f0; padding-left: 16px; }
+  .total-card .label { color: #999; font-size: 12px; margin-bottom: 8px; }
+  .total-card .value { font-size: 22px; font-weight: 600; color: #ff5500; }
+  .total-card .value .unit { font-size: 12px; color: #999; font-weight: normal; margin-left: 2px; }
+  .total-card .count { font-size: 22px; font-weight: 600; }
+  .total-card .count .unit { font-size: 12px; color: #999; font-weight: normal; }
+  
+  .quick-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 16px 12px; background: #fff; }
+  .quick-item { background: linear-gradient(90deg, #fff5e6, #fff); border-radius: 8px; padding: 12px; border: 1px solid #ffe6cc; }
+  .quick-item .top { display: flex; justify-content: space-between; color: #ff8800; font-size: 13px; margin-bottom: 6px; }
+  .quick-item .num { font-size: 18px; font-weight: 600; }
+  
+  /* ===== 自定义日期组件 ===== */
+  .mask { position: fixed; inset: 0; background: rgba(0,0,0,0.5); display: none; z-index: 100; }
+  .mask.show { display: block; }
+  .picker-mask { position: fixed; inset: 0; background: rgba(0,0,0,0.5); display: none; z-index: 102; }
+  .picker-mask.show { display: block; }
+  
+  .calendar-sheet {
+    position: fixed; left: 0; right: 0; bottom: 0;
+    background: #fff; border-radius: 16px 16px 0 0;
+    transform: translateY(100%); transition: transform 0.3s;
+    z-index: 101; max-height: 85vh; display: flex; flex-direction: column;
+  }
+  .calendar-sheet.show { transform: translateY(0); }
+  
+  .sheet-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 16px; border-bottom: 1px solid #f5f5f5;
+  }
+  .sheet-header .title { font-size: 16px; font-weight: 600; }
+  .sheet-header .close { font-size: 20px; color: #999; }
+  
+  .week-bar {
+    display: grid; grid-template-columns: repeat(7, 1fr);
+    padding: 12px 8px; color: #999; font-size: 13px; text-align: center;
+    border-bottom: 1px solid #f5f5f5;
+  }
+  
+  .calendar-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 8px; }
+  .sheet-footer { flex-shrink: 0; }
+  .month-block { padding: 16px 0 8px; }
+  .month-title { font-size: 16px; font-weight: 600; padding: 8px 8px 16px; }
+  .days-grid { display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 8px; }
+  
+  .day {
+    height: 44px; display: flex; align-items: center; justify-content: center;
+    font-size: 15px; position: relative; cursor: pointer;
+  }
+  .day.disabled { color: #ccc; pointer-events: none; }
+  .day.today-text { color: #ff8800; font-size: 13px; font-weight: 500; }
+  
+  /* 区间中间日期 - 浅色背景 */
+  .day.in-range { background: #fff3e6; color: #ff8800; }
+  .day.in-range.range-start { border-radius: 22px 0 0 22px; }
+  .day.in-range.range-end { border-radius: 0 22px 22px 0; }
+  
+  /* 开始 / 结束实心高亮 */
+  .day.range-start::after,
+  .day.range-end::after {
+    content: ""; position: absolute; width: 36px; height: 36px;
+    border-radius: 50%; background: #ff8800; z-index: 0;
+  }
+  .day.range-start span,
+  .day.range-end span { position: relative; z-index: 1; color: #fff; font-weight: 500; }
+  
+  /* 单选高亮（只选了开始） */
+  .day.single-pick::after {
+    content: ""; position: absolute; width: 36px; height: 36px;
+    border-radius: 50%; background: #ff8800; z-index: 0;
+  }
+  .day.single-pick span { position: relative; z-index: 1; color: #fff; font-weight: 500; }
+  
+  /* 气泡提示 */
+  .day .tip {
+    position: absolute; top: -28px; left: 50%; transform: translateX(-50%);
+    background: #333; color: #fff; font-size: 11px; padding: 4px 8px;
+    border-radius: 4px; white-space: nowrap; z-index: 10;
+  }
+  .day .tip::after {
+    content: ""; position: absolute; bottom: -4px; left: 50%; transform: translateX(-50%);
+    border: 4px solid transparent; border-top-color: #333;
+  }
+  
+  /* ===== 底部区间显示 ===== */
+  .range-bar {
+    display: flex; align-items: center; padding: 12px 16px;
+    border-top: 1px solid #f5f5f5; background: #fff;
+    flex-shrink: 0;
+  }
+  .range-col { flex: 1; text-align: center; cursor: pointer; }
+  .range-col .lbl { font-size: 12px; color: #999; margin-bottom: 4px; }
+  .range-col .val { font-size: 15px; color: #333; font-weight: 500; }
+  .range-col .val.empty { color: #ccc; font-weight: normal; }
+  .range-col.active .lbl { color: #ff8800; }
+  .range-col.active .val { color: #ff8800; }
+  .range-sep { width: 16px; height: 1px; background: #ccc; margin: 0 8px; }
+  
+  /* 确认按钮（未选完区间时为置灰 #ccc，选完后 .enabled 变橙） */
+  .confirm-btn {
+    flex: 0 0 40px;
+    margin: 12px 16px calc(12px + env(safe-area-inset-bottom));
+    height: 40px; max-height: 40px; border-radius: 20px;
+    background: #ccc; color: #fff;
+    font-size: 16px; font-weight: 500;
+    display: flex; align-items: center; justify-content: center;
+    transition: background 0.2s;
+  }
+  .confirm-btn.enabled { background: linear-gradient(90deg, #ff8800, #ff5500); }
+  
+  /* ===== 时间选择器（年月日滚轮） ===== */
+  .picker-sheet {
+    position: fixed; left: 0; right: 0; bottom: 0;
+    background: #fff; border-radius: 16px 16px 0 0;
+    transform: translateY(100%); transition: transform 0.3s;
+    z-index: 103;
+  }
+  .picker-sheet.show { transform: translateY(0); }
+  
+  .picker-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 16px; border-bottom: 1px solid #f5f5f5;
+  }
+  .picker-header .cancel { color: #999; font-size: 15px; }
+  .picker-header .ok { color: #ff8800; font-size: 15px; font-weight: 500; }
+  .picker-header .title { font-size: 16px; font-weight: 600; }
+  
+  .picker-body { display: flex; height: 240px; position: relative; padding: 0 16px; }
+  .picker-mask-top, .picker-mask-bot {
+    position: absolute; left: 0; right: 0; height: 100px;
+    pointer-events: none; z-index: 2;
+  }
+  .picker-mask-top { top: 0; background: linear-gradient(to bottom, rgba(255,255,255,0.95), rgba(255,255,255,0)); }
+  .picker-mask-bot { bottom: 0; background: linear-gradient(to top, rgba(255,255,255,0.95), rgba(255,255,255,0)); }
+  .picker-indicator {
+    position: absolute; left: 16px; right: 16px; top: 50%;
+    height: 40px; transform: translateY(-50%);
+    border-top: 1px solid #f0f0f0; border-bottom: 1px solid #f0f0f0;
+    pointer-events: none; z-index: 1;
+  }
+  
+  .picker-col { flex: 1; overflow-y: scroll; scroll-snap-type: y mandatory; scrollbar-width: none; position: relative; z-index: 3; }
+  .picker-col::-webkit-scrollbar { display: none; }
+  .picker-col .pad { height: 100px; }
+  .picker-col .item {
+    height: 40px; display: flex; align-items: center; justify-content: center;
+    font-size: 17px; color: #ccc; scroll-snap-align: center;
+    transition: color 0.15s, font-weight 0.15s;
+  }
+  .picker-col .item.active { color: #333; font-weight: 600; }
+  
+  .picker-confirm-btn {
+    margin: 12px 16px calc(12px + env(safe-area-inset-bottom));
+    height: 40px; border-radius: 20px;
+    background: linear-gradient(90deg, #ff8800, #ff5500);
+    color: #fff; font-size: 16px; font-weight: 500;
+    display: flex; align-items: center; justify-content: center;
+  }
+</style>
+</head>
+<body>
+
+<!-- ===== 静态首屏 ===== -->
+<div class="nav-bar">
+  <span class="back">‹</span>
+  <span class="title">库存查询</span>
+  <span class="actions">···  ⊙</span>
+</div>
+<div class="store-bar">
+  <div class="store">马栏山门店<span class="arrow">▼</span></div>
+  <div class="real-time">实时库存 ›</div>
+</div>
+<div class="tabs">
+  <span class="tab">日</span>
+  <span class="tab">周</span>
+  <span class="tab">月</span>
+  <span class="tab active" id="customBtn">自定义</span>
+  <span class="help">帮助说明</span>
+</div>
+<div class="date-bar">
+  <span class="arrow-btn">‹</span>
+  <span class="date-range" id="dateRangeText">2026-04-08 至 2026-04-08</span>
+  <span class="arrow-btn">›</span>
+</div>
+
+<div class="total-card">
+  <div class="col">
+    <div class="label">截至期末总库存金额（元）</div>
+    <div class="value">9,341,229.09<span class="unit">元</span></div>
+  </div>
+  <div class="col">
+    <div class="label">有库存商品数</div>
+    <div class="count">3543<span class="unit">个</span></div>
+  </div>
+</div>
+<div class="quick-grid">
+  <div class="quick-item"><div class="top"><span>缺货预警商品 ›</span></div><div class="num">45个</div></div>
+  <div class="quick-item"><div class="top"><span>不动销商品 ›</span></div><div class="num">72个</div></div>
+  <div class="quick-item"><div class="top"><span>高库存商品 ›</span></div><div class="num">82个&nbsp;&nbsp;<small style="font-size:12px;color:#999">9.09万</small></div></div>
+  <div class="quick-item"><div class="top"><span>负库存商品 ›</span></div><div class="num">92个&nbsp;&nbsp;<small style="font-size:12px;color:#999">3,229.09元</small></div></div>
+</div>
+
+<!-- ===== 蒙层 ===== -->
+<div class="mask" id="mask"></div>
+<div class="picker-mask" id="pickerMask"></div>
+
+<!-- ===== 日历面板 ===== -->
+<div class="calendar-sheet" id="calendarSheet">
+  <div class="sheet-header">
+    <span style="width:24px;"></span>
+    <span class="title">选择自定义日期</span>
+    <span class="close" id="closeCalendar">×</span>
+  </div>
+  <div class="week-bar">
+    <div>日</div><div>一</div><div>二</div><div>三</div><div>四</div><div>五</div><div>六</div>
+  </div>
+  <div class="calendar-scroll" id="calendarScroll"></div>
+  
+  <div class="sheet-footer">
+    <div class="range-bar">
+      <div class="range-col" id="startCol">
+        <div class="lbl">开始日期</div>
+        <div class="val empty" id="startVal">请选择日期</div>
+      </div>
+      <div class="range-sep"></div>
+      <div class="range-col" id="endCol">
+        <div class="lbl">结束日期</div>
+        <div class="val empty" id="endVal">请选择日期</div>
+      </div>
+    </div>
+    <div class="confirm-btn" id="confirmBtn">确定</div>
+  </div>
+</div>
+
+<!-- ===== 时间选择器（年月日滚轮） ===== -->
+<div class="picker-sheet" id="pickerSheet">
+  <div class="picker-header">
+    <span class="cancel" id="pickerCancel">取消</span>
+    <span class="title" id="pickerTitle">选择开始日期</span>
+    <span class="ok" id="pickerOk">确定</span>
+  </div>
+  <div class="picker-body">
+    <div class="picker-mask-top"></div>
+    <div class="picker-mask-bot"></div>
+    <div class="picker-indicator"></div>
+    <div class="picker-col" id="colYear"></div>
+    <div class="picker-col" id="colMonth"></div>
+    <div class="picker-col" id="colDay"></div>
+  </div>
+  <div class="picker-confirm-btn" id="pickerConfirm">确定</div>
+</div>
+
+<script>
+/* ============================================================
+   核心数据 & 冲突规则：
+   - state.start / state.end 是唯一数据源
+   - 面板点选 与 选择器选择 都更新这同一份数据
+   - "最后操作为准"：
+     1) 已有 start+end，再点任一日期 → 重置为新的 start，清空 end
+     2) 只有 start，点击晚于/等于 start 的日期 → 设为 end
+     3) 只有 start，点击早于 start 的日期 → 替换 start
+     4) 时间选择器确认后直接覆盖对应字段，若导致 start>end 则交换
+   ============================================================ */
+const state = {
+  start: null,   // 'YYYY-MM-DD'
+  end:   null,
+  pickingField: 'start',
+};
+
+const TODAY = new Date(); TODAY.setHours(0,0,0,0);
+const fmt = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const parse = s => { const [y,m,d] = s.split('-').map(Number); return new Date(y, m-1, d); };
+const display = s => s ? `${s.slice(0,4)}年${s.slice(5,7)}月${s.slice(8,10)}` : '';
+
+/* ============ 渲染日历（垂直跨月） ============ */
+function renderCalendar() {
+  const scroll = document.getElementById('calendarScroll');
+  scroll.innerHTML = '';
+  const base = new Date(TODAY.getFullYear(), TODAY.getMonth(), 1);
+  for (let i = -6; i <= 6; i++) {
+    const d = new Date(base.getFullYear(), base.getMonth()+i, 1);
+    scroll.appendChild(renderMonth(d.getFullYear(), d.getMonth()));
+  }
+  setTimeout(() => {
+    const cur = document.querySelector(`[data-month="${TODAY.getFullYear()}-${TODAY.getMonth()+1}"]`);
+    cur && cur.scrollIntoView({ block: 'start' });
+  }, 0);
+}
+
+function renderMonth(year, month) {
+  const wrap = document.createElement('div');
+  wrap.className = 'month-block';
+  wrap.dataset.month = `${year}-${month+1}`;
+  
+  const title = document.createElement('div');
+  title.className = 'month-title';
+  title.textContent = `${year}年${String(month+1).padStart(2,'0')}月`;
+  wrap.appendChild(title);
+  
+  const grid = document.createElement('div');
+  grid.className = 'days-grid';
+  
+  const firstDay = new Date(year, month, 1).getDay();
+  const daysInMonth = new Date(year, month+1, 0).getDate();
+  
+  for (let i = 0; i < firstDay; i++) {
+    const empty = document.createElement('div');
+    empty.className = 'day';
+    grid.appendChild(empty);
+  }
+  
+  for (let d = 1; d <= daysInMonth; d++) {
+    const cell = document.createElement('div');
+    cell.className = 'day';
+    const dateStr = `${year}-${String(month+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+    cell.dataset.date = dateStr;
+    
+    const isToday = dateStr === fmt(TODAY);
+    const isFuture = parse(dateStr) > TODAY;
+    
+    if (isFuture) cell.classList.add('disabled');
+    
+    const span = document.createElement('span');
+    span.textContent = isToday ? '今天' : d;
+    if (isToday && state.start !== dateStr && state.end !== dateStr) cell.classList.add('today-text');
+    cell.appendChild(span);
+    
+    cell.addEventListener('click', () => onPickDate(dateStr));
+    grid.appendChild(cell);
+  }
+  wrap.appendChild(grid);
+  return wrap;
+}
+
+/* ============ 点选日期：最后操作为准 ============ */
+function onPickDate(dateStr) {
+  if (!state.start) {
+    state.start = dateStr;
+  } else if (state.start && !state.end) {
+    if (parse(dateStr) < parse(state.start)) {
+      state.start = dateStr;
+    } else if (dateStr === state.start) {
+      state.end = dateStr;
+    } else {
+      state.end = dateStr;
+    }
+  } else {
+    state.start = dateStr;
+    state.end = null;
+  }
+  refreshUI();
+}
+
+/* ============ 刷新日历高亮 + 底部 + 按钮 ============ */
+function refreshUI() {
+  const days = document.querySelectorAll('.day[data-date]');
+  const s = state.start, e = state.end;
+  
+  days.forEach(cell => {
+    cell.classList.remove('in-range','range-start','range-end','single-pick','today-text');
+    const oldTip = cell.querySelector('.tip'); if (oldTip) oldTip.remove();
+    
+    const date = cell.dataset.date;
+    const isToday = date === fmt(TODAY);
+    const span = cell.querySelector('span');
+    if (span) span.textContent = isToday ? '今天' : Number(date.slice(8,10));
+    
+    if (s && e) {
+      const ds = parse(date), ss = parse(s), ee = parse(e);
+      if (ds >= ss && ds <= ee) cell.classList.add('in-range');
+      if (date === s) cell.classList.add('range-start');
+      if (date === e) cell.classList.add('range-end');
+    } else if (s && !e) {
+      if (date === s) {
+        cell.classList.add('single-pick');
+        const tip = document.createElement('div');
+        tip.className = 'tip';
+        tip.textContent = '请选择结束日期';
+        cell.appendChild(tip);
+      }
+    }
+    
+    if (isToday && !cell.classList.contains('range-start') && !cell.classList.contains('range-end') && !cell.classList.contains('single-pick')) {
+      cell.classList.add('today-text');
+    }
+  });
+  
+  const sv = document.getElementById('startVal'), ev = document.getElementById('endVal');
+  if (s) { sv.textContent = display(s); sv.classList.remove('empty'); }
+  else   { sv.textContent = '请选择日期'; sv.classList.add('empty'); }
+  if (e) { ev.textContent = display(e); ev.classList.remove('empty'); }
+  else   { ev.textContent = '请选择日期'; ev.classList.add('empty'); }
+  
+  const btn = document.getElementById('confirmBtn');
+  if (s && e) btn.classList.add('enabled'); else btn.classList.remove('enabled');
+}
+
+/* ============ 打开/关闭 日历 ============ */
+const mask = document.getElementById('mask');
+const pickerMask = document.getElementById('pickerMask');
+const calendarSheet = document.getElementById('calendarSheet');
+const pickerSheet = document.getElementById('pickerSheet');
+
+function closePicker() {
+  pickerSheet.classList.remove('show');
+  pickerMask.classList.remove('show');
+}
+
+function closeAll() {
+  mask.classList.remove('show');
+  calendarSheet.classList.remove('show');
+  closePicker();
+}
+
+document.getElementById('customBtn').addEventListener('click', () => {
+  mask.classList.add('show');
+  calendarSheet.classList.add('show');
+  if (!document.getElementById('calendarScroll').children.length) renderCalendar();
+  refreshUI();
+});
+document.getElementById('closeCalendar').addEventListener('click', closeAll);
+mask.addEventListener('click', () => {
+  if (pickerSheet.classList.contains('show')) closePicker();
+  else closeAll();
+});
+pickerMask.addEventListener('click', closePicker);
+
+document.getElementById('confirmBtn').addEventListener('click', () => {
+  if (!state.start || !state.end) return;
+  document.getElementById('dateRangeText').textContent = `${state.start} 至 ${state.end}`;
+  closeAll();
+});
+
+/* ============================================================
+   时间选择器（年月日滚轮）
+   ============================================================ */
+const ITEM_H = 40;
+
+function buildCol(colEl, list, selectedIdx) {
+  colEl.innerHTML = `<div class="pad"></div>` +
+    list.map(v => `<div class="item" data-v="${v}">${v}</div>`).join('') +
+    `<div class="pad"></div>`;
+  requestAnimationFrame(() => {
+    colEl.scrollTop = selectedIdx * ITEM_H;
+    updateColActive(colEl);
+  });
+  colEl.onscroll = () => {
+    clearTimeout(colEl._t);
+    updateColActive(colEl);
+    colEl._t = setTimeout(() => {
+      const idx = Math.round(colEl.scrollTop / ITEM_H);
+      colEl.scrollTo({ top: idx * ITEM_H, behavior: 'smooth' });
+      if (colEl.id === 'colYear' || colEl.id === 'colMonth') rebuildDayCol();
+    }, 120);
+  };
+}
+
+function updateColActive(colEl) {
+  const idx = Math.round(colEl.scrollTop / ITEM_H);
+  [...colEl.querySelectorAll('.item')].forEach((el, i) => {
+    el.classList.toggle('active', i === idx);
+  });
+}
+
+function getColValue(colEl) {
+  const idx = Math.round(colEl.scrollTop / ITEM_H);
+  const items = colEl.querySelectorAll('.item');
+  return items[idx] ? Number(items[idx].dataset.v) : null;
+}
+
+function rebuildDayCol() {
+  const year = getColValue(document.getElementById('colYear'));
+  const month = getColValue(document.getElementById('colMonth'));
+  if (!year || !month) return;
+  const days = new Date(year, month, 0).getDate();
+  const colDay = document.getElementById('colDay');
+  const prevDay = getColValue(colDay) || 1;
+  const newDay = Math.min(prevDay, days);
+  buildCol(colDay, Array.from({length: days}, (_,i)=>i+1), newDay - 1);
+}
+
+function openPicker(field) {
+  state.pickingField = field;
+  document.getElementById('pickerTitle').textContent = field === 'start' ? '选择开始日期' : '选择结束日期';
+  
+  const src = (field === 'start' ? state.start : state.end) || fmt(TODAY);
+  const [y, m, d] = src.split('-').map(Number);
+  
+  const years = Array.from({length: 10}, (_,i) => 2020 + i);
+  const months = Array.from({length: 12}, (_,i) => i+1);
+  buildCol(document.getElementById('colYear'), years, years.indexOf(y));
+  buildCol(document.getElementById('colMonth'), months, m - 1);
+  setTimeout(() => {
+    const days = new Date(y, m, 0).getDate();
+    buildCol(document.getElementById('colDay'), Array.from({length: days}, (_,i)=>i+1), d - 1);
+  }, 30);
+  
+  mask.classList.add('show');
+  pickerMask.classList.add('show');
+  pickerSheet.classList.add('show');
+}
+
+document.getElementById('startCol').addEventListener('click', () => openPicker('start'));
+document.getElementById('endCol').addEventListener('click', () => openPicker('end'));
+document.getElementById('pickerCancel').addEventListener('click', closePicker);
+
+function pickerConfirm() {
+  const y = getColValue(document.getElementById('colYear'));
+  const m = getColValue(document.getElementById('colMonth'));
+  const d = getColValue(document.getElementById('colDay'));
+  if (!y || !m || !d) return;
+  const dateStr = `${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+  
+  if (state.pickingField === 'start') {
+    state.start = dateStr;
+    if (state.end && parse(state.start) > parse(state.end)) {
+      state.end = null;
+    }
+  } else {
+    state.end = dateStr;
+    if (state.start && parse(state.end) < parse(state.start)) {
+      const tmp = state.start; state.start = state.end; state.end = tmp;
+    }
+    if (!state.start) { state.start = state.end; state.end = null; }
+  }
+  
+  closePicker();
+  refreshUI();
+  if (state.start) {
+    const [yy,mm] = state.start.split('-').map(Number);
+    const target = document.querySelector(`[data-month="${yy}-${mm}"]`);
+    target && target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+}
+document.getElementById('pickerOk').addEventListener('click', pickerConfirm);
+document.getElementById('pickerConfirm').addEventListener('click', pickerConfirm);
+</script>
+</body>
+</html>
